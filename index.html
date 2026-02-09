@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Reagent Manager Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
+            min-height: 100vh;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        
+        .btn-touch {
+            min-height: 44px;
+            touch-action: manipulation;
+        }
+        
+        #qr-reader { border-radius: 16px; overflow: hidden; }
+        #qr-reader__dashboard_section { display: none !important; }
+        
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        
+        .spinner {
+            border: 3px solid rgba(59, 130, 246, 0.1);
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+        }
+        .status-green { background: #10b981; }
+        .status-yellow { background: #f59e0b; }
+        .status-red { background: #ef4444; }
+        
+        .toast {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-150%);
+            transition: transform 0.3s;
+            z-index: 60;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+        
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 70;
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+        <div class="glass p-6 rounded-2xl text-center">
+            <div class="spinner mx-auto mb-4"></div>
+            <p class="text-white font-semibold" id="loadingText">Loading...</p>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="glass shadow-sm sticky top-0 z-50">
+        <div class="px-4 py-3">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+                        <span class="material-symbols-rounded text-white text-xl">science</span>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-bold text-gray-900">Reagent Manager</h1>
+                        <p class="text-xs text-gray-500">Chemistry Lab</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button class="btn-touch p-2 hover:bg-gray-100 rounded-xl transition" onclick="syncData()">
+                        <span class="material-symbols-rounded text-gray-600" id="syncIcon">sync</span>
+                    </button>
+                    <button class="btn-touch p-2 hover:bg-gray-100 rounded-xl transition" onclick="showNotifications()">
+                        <span class="material-symbols-rounded text-gray-600">notifications</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="pb-20" id="mainContainer">
+        
+        <!-- Dashboard View -->
+        <div id="dashboardView" class="fade-in px-4 pt-4">
+            <!-- Stats -->
+            <div class="grid grid-cols-1 gap-3 mb-4">
+                <div class="glass p-4 rounded-2xl border-l-4 border-red-500 shadow-sm" onclick="showView('stockView', 'low')">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
+                            <span class="material-symbols-rounded text-red-500 text-2xl">warning</span>
+                        </div>
+                        <div class="flex-1">
+                            <p class="text-xs text-gray-500 font-semibold uppercase">Alert</p>
+                            <p class="text-sm font-bold text-gray-900" id="lowStockCount">Loading...</p>
+                        </div>
+                        <span class="material-symbols-rounded text-gray-400">chevron_right</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Grid -->
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <button class="glass p-5 rounded-2xl shadow-lg text-left" onclick="showView('scanView')">
+                    <div class="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center mb-3 shadow-lg">
+                        <span class="material-symbols-rounded text-white text-3xl">qr_code_scanner</span>
+                    </div>
+                    <h3 class="text-base font-bold text-gray-900 mb-1">Scan QR</h3>
+                    <p class="text-xs text-gray-500">Receipt items</p>
+                </button>
+
+                <button class="glass p-5 rounded-2xl shadow-lg text-left" onclick="showView('stockView')">
+                    <div class="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-2xl flex items-center justify-center mb-3 shadow-lg">
+                        <span class="material-symbols-rounded text-white text-3xl">inventory</span>
+                    </div>
+                    <h3 class="text-base font-bold text-gray-900 mb-1">Stock</h3>
+                    <p class="text-xs text-gray-500">View inventory</p>
+                </button>
+
+                <button class="glass p-5 rounded-2xl shadow-lg text-left" onclick="showView('calendarView')">
+                    <div class="w-14 h-14 bg-gradient-to-br from-purple-500 to-purple-600 rounded-2xl flex items-center justify-center mb-3 shadow-lg">
+                        <span class="material-symbols-rounded text-white text-3xl">calendar_month</span>
+                    </div>
+                    <h3 class="text-base font-bold text-gray-900 mb-1">Calendar</h3>
+                    <p class="text-xs text-gray-500">Lot & expiry</p>
+                </button>
+
+                <button class="glass p-5 rounded-2xl shadow-lg text-left" onclick="showView('reportsView')">
+                    <div class="w-14 h-14 bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl flex items-center justify-center mb-3 shadow-lg">
+                        <span class="material-symbols-rounded text-white text-3xl">analytics</span>
+                    </div>
+                    <h3 class="text-base font-bold text-gray-900 mb-1">Reports</h3>
+                    <p class="text-xs text-gray-500">Order tracking</p>
+                </button>
+            </div>
+
+            <!-- Quick Stats -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="glass p-4 rounded-xl shadow-sm">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="material-symbols-rounded text-blue-500 text-lg">inventory_2</span>
+                        <p class="text-xs text-gray-500 font-semibold">Total</p>
+                    </div>
+                    <p class="text-2xl font-bold text-gray-900" id="totalItems">-</p>
+                </div>
+                <div class="glass p-4 rounded-xl shadow-sm">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="material-symbols-rounded text-orange-500 text-lg">schedule</span>
+                        <p class="text-xs text-gray-500 font-semibold">Expiring</p>
+                    </div>
+                    <p class="text-2xl font-bold text-orange-500" id="expiringSoon">-</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scan View -->
+        <div id="scanView" class="hidden px-4 pt-4">
+            <button onclick="showView('dashboardView')" class="btn-touch flex items-center gap-2 text-gray-600 mb-4">
+                <span class="material-symbols-rounded">arrow_back</span>
+                <span class="font-semibold">Back</span>
+            </button>
+
+            <div class="glass p-5 rounded-2xl shadow-lg mb-4">
+                <h2 class="text-xl font-bold text-gray-900 mb-4">Scan Reagent</h2>
+                <div id="qr-reader" style="display:none;"></div>
+                <div id="scannerPlaceholder" class="bg-gray-100 rounded-2xl h-64 flex items-center justify-center mb-4">
+                    <div class="text-center">
+                        <span class="material-symbols-rounded text-gray-400 text-6xl">qr_code_scanner</span>
+                        <p class="text-gray-500 font-medium mt-2">Ready to scan</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="startScanBtn" class="btn-touch bg-blue-500 text-white py-3 px-4 rounded-xl font-semibold shadow-lg">Start</button>
+                    <button id="stopScanBtn" class="btn-touch bg-gray-200 text-gray-700 py-3 px-4 rounded-xl font-semibold" disabled>Stop</button>
+                </div>
+            </div>
+
+            <div class="glass p-5 rounded-2xl shadow-lg">
+                <h2 class="text-xl font-bold text-gray-900 mb-4">Receipt Details</h2>
+                <form id="receiptForm" class="space-y-3">
+                    <input type="text" id="reagentName" placeholder="Reagent Name" class="w-full px-4 py-3 border border-gray-300 rounded-xl" required>
+                    <div class="grid grid-cols-2 gap-3">
+                        <input type="text" id="lotNumber" placeholder="Lot Number" class="w-full px-4 py-3 border border-gray-300 rounded-xl" required>
+                        <input type="number" id="quantity" placeholder="Qty" class="w-full px-4 py-3 border border-gray-300 rounded-xl" value="1" min="1" required>
+                    </div>
+                    <input type="date" id="expiryDate" class="w-full px-4 py-3 border border-gray-300 rounded-xl" required>
+                    <select id="storageLocation" class="w-full px-4 py-3 border border-gray-300 rounded-xl">
+                        <option>Refrigerator 1 (2-8°C)</option>
+                        <option>Refrigerator 2 (2-8°C)</option>
+                        <option>Freezer 1 (-20°C)</option>
+                        <option>Room Temperature</option>
+                    </select>
+                    <input type="text" id="receivedBy" placeholder="Your Name" class="w-full px-4 py-3 border border-gray-300 rounded-xl" required>
+                    <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                        <label class="flex items-start gap-3">
+                            <input type="checkbox" id="signOffCheck" class="mt-1 w-5 h-5 rounded" required>
+                            <span class="text-sm text-gray-700"><strong>I confirm</strong> details are correct</span>
+                        </label>
+                    </div>
+                    <button type="submit" class="btn-touch w-full bg-green-500 text-white py-4 rounded-xl font-bold shadow-lg">
+                        Sign Off & Add to Stock
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Stock View -->
+        <div id="stockView" class="hidden px-4 pt-4">
+            <div class="flex justify-between items-center mb-4">
+                <button onclick="showView('dashboardView')" class="btn-touch flex items-center gap-2 text-gray-600">
+                    <span class="material-symbols-rounded">arrow_back</span>
+                    <span class="font-semibold">Back</span>
+                </button>
+                <button onclick="showAddReagentModal()" class="btn-touch bg-blue-500 text-white py-2 px-4 rounded-xl font-semibold shadow-lg">
+                    <span class="material-symbols-rounded text-lg">add</span>
+                </button>
+            </div>
+
+            <div id="stockList" class="space-y-3">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+
+        <!-- Calendar View -->
+        <div id="calendarView" class="hidden px-4 pt-4">
+            <button onclick="showView('dashboardView')" class="btn-touch flex items-center gap-2 text-gray-600 mb-4">
+                <span class="material-symbols-rounded">arrow_back</span>
+                <span class="font-semibold">Back</span>
+            </button>
+            <div class="glass p-5 rounded-2xl shadow-lg">
+                <h2 class="text-xl font-bold text-gray-900 mb-4">Upcoming Events</h2>
+                <div id="calendarContainer" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- Reports View -->
+        <div id="reportsView" class="hidden px-4 pt-4">
+            <button onclick="showView('dashboardView')" class="btn-touch flex items-center gap-2 text-gray-600 mb-4">
+                <span class="material-symbols-rounded">arrow_back</span>
+                <span class="font-semibold">Back</span>
+            </button>
+            <div class="glass p-5 rounded-2xl shadow-lg">
+                <h2 class="text-lg font-bold text-gray-900 mb-4">Order Tracking</h2>
+                <div id="reportsList" class="space-y-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast glass shadow-lg rounded-2xl p-4">
+        <div class="flex items-center gap-3">
+            <span class="material-symbols-rounded" id="toastIcon">check_circle</span>
+            <p class="font-semibold text-gray-900" id="toastMessage"></p>
+        </div>
+    </div>
+
+    <script>
+        // ==================== CONFIGURATION ====================
+        
+        // IMPORTANT: Replace this with your Google Apps Script Web App URL
+        const GOOGLE_SCRIPT_URL = 'PASTE_YOUR_GOOGLE_SCRIPT_URL_HERE';
+        
+        // ==================== STATE ====================
+        
+        const appState = {
+            currentView: 'dashboardView',
+            inventory: [],
+            stats: {},
+            scannerActive: false
+        };
+        
+        // ==================== INITIALIZATION ====================
+        
+        window.addEventListener('load', async () => {
+            await syncData();
+        });
+        
+        // ==================== DATA SYNC ====================
+        
+        async function syncData() {
+            showLoading('Syncing with Google Sheets...');
+            
+            try {
+                // Get inventory
+                const invResponse = await fetch(`${GOOGLE_SCRIPT_URL}?action=getInventory`);
+                appState.inventory = await invResponse.json();
+                
+                // Get stats
+                const statsResponse = await fetch(`${GOOGLE_SCRIPT_URL}?action=getStats`);
+                appState.stats = await statsResponse.json();
+                
+                updateDashboard();
+                renderStockView();
+                renderCalendar();
+                
+                // Animate sync icon
+                const syncIcon = document.getElementById('syncIcon');
+                syncIcon.style.animation = 'spin 1s';
+                setTimeout(() => syncIcon.style.animation = '', 1000);
+                
+                showNotification('Data synced successfully', 'success');
+            } catch (error) {
+                console.error('Sync error:', error);
+                showNotification('Sync failed. Check your connection.', 'error');
+            }
+            
+            hideLoading();
+        }
+        
+        // ==================== API CALLS ====================
+        
+        async function addReagentToSheet(data) {
+            showLoading('Adding to Google Sheets...');
+            
+            try {
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'receiptReagent',
+                        ...data
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    await syncData();
+                    showNotification('Added to stock!', 'success');
+                    return true;
+                } else {
+                    showNotification('Error: ' + result.error, 'error');
+                    return false;
+                }
+            } catch (error) {
+                showNotification('Failed to save. Check connection.', 'error');
+                return false;
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        async function adjustStockInSheet(id, quantity, user) {
+            showLoading('Updating stock...');
+            
+            try {
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'adjustStock',
+                        id: id,
+                        quantity: quantity,
+                        user: user
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    await syncData();
+                    showNotification('Stock updated!', 'success');
+                } else {
+                    showNotification('Update failed', 'error');
+                }
+            } catch (error) {
+                showNotification('Network error', 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        // ==================== VIEW MANAGEMENT ====================
+        
+        function showView(viewId) {
+            const views = ['dashboardView', 'scanView', 'stockView', 'calendarView', 'reportsView'];
+            views.forEach(view => {
+                document.getElementById(view).classList.add('hidden');
+            });
+            document.getElementById(viewId).classList.remove('hidden');
+            appState.currentView = viewId;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        
+        // ==================== DASHBOARD ====================
+        
+        function updateDashboard() {
+            const stats = appState.stats;
+            document.getElementById('totalItems').textContent = stats.totalItems || 0;
+            document.getElementById('expiringSoon').textContent = stats.expiringSoon || 0;
+            document.getElementById('lowStockCount').textContent = `${stats.lowStock || 0} Items Low Stock`;
+        }
+        
+        // ==================== QR SCANNER ====================
+        
+        let html5QrcodeScanner = null;
+        
+        document.getElementById('startScanBtn').addEventListener('click', async function() {
+            try {
+                document.getElementById('scannerPlaceholder').style.display = 'none';
+                document.getElementById('qr-reader').style.display = 'block';
+                
+                html5QrcodeScanner = new Html5Qrcode("qr-reader");
+                await html5QrcodeScanner.start(
+                    { facingMode: "environment" },
+                    { fps: 10, qrbox: 250 },
+                    onScanSuccess,
+                    onScanError
+                );
+                
+                appState.scannerActive = true;
+                this.disabled = true;
+                document.getElementById('stopScanBtn').disabled = false;
+            } catch (err) {
+                showNotification('Camera access denied. Check settings.', 'error');
+                document.getElementById('scannerPlaceholder').style.display = 'flex';
+                document.getElementById('qr-reader').style.display = 'none';
+            }
+        });
+        
+        document.getElementById('stopScanBtn').addEventListener('click', async function() {
+            if (html5QrcodeScanner && appState.scannerActive) {
+                await html5QrcodeScanner.stop();
+                appState.scannerActive = false;
+                this.disabled = true;
+                document.getElementById('startScanBtn').disabled = false;
+                document.getElementById('scannerPlaceholder').style.display = 'flex';
+                document.getElementById('qr-reader').style.display = 'none';
+            }
+        });
+        
+        function onScanSuccess(decodedText) {
+            const parsed = parseQRCode(decodedText);
+            document.getElementById('reagentName').value = parsed.name || '';
+            document.getElementById('lotNumber').value = parsed.lot || '';
+            document.getElementById('expiryDate').value = parsed.expiry || '';
+            
+            showNotification('QR Code Scanned!', 'success');
+            
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.stop();
+                appState.scannerActive = false;
+                document.getElementById('startScanBtn').disabled = false;
+                document.getElementById('stopScanBtn').disabled = true;
+                document.getElementById('scannerPlaceholder').style.display = 'flex';
+                document.getElementById('qr-reader').style.display = 'none';
+            }
+        }
+        
+        function onScanError(error) {
+            // Silent
+        }
+        
+        function parseQRCode(qrData) {
+            // TODO: Implement Siemens-specific parsing
+            return {
+                name: 'Scanned Reagent',
+                lot: 'L' + Math.random().toString(36).substr(2, 9).toUpperCase(),
+                expiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+            };
+        }
+        
+        // ==================== RECEIPT FORM ====================
+        
+        document.getElementById('receiptForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            if (!document.getElementById('signOffCheck').checked) {
+                showNotification('Please check confirmation', 'error');
+                return;
+            }
+            
+            const data = {
+                name: document.getElementById('reagentName').value,
+                lotNumber: document.getElementById('lotNumber').value,
+                quantity: parseInt(document.getElementById('quantity').value),
+                expiry: document.getElementById('expiryDate').value,
+                location: document.getElementById('storageLocation').value,
+                receivedBy: document.getElementById('receivedBy').value,
+                catalog: 'CAT-' + Date.now()
+            };
+            
+            const success = await addReagentToSheet(data);
+            
+            if (success) {
+                this.reset();
+                document.getElementById('signOffCheck').checked = false;
+            }
+        });
+        
+        // ==================== STOCK VIEW ====================
+        
+        function renderStockView() {
+            const container = document.getElementById('stockList');
+            container.innerHTML = appState.inventory.map(item => {
+                const daysToExpiry = Math.floor((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+                let statusColor = 'green';
+                if (item.quantity <= item.minStock) statusColor = 'red';
+                else if (daysToExpiry < 30) statusColor = 'yellow';
+                
+                return `
+                    <div class="glass p-4 rounded-2xl shadow-sm">
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <h3 class="font-bold text-gray-900">${item.name}</h3>
+                                <p class="text-xs text-gray-500">Lot: ${item.lotNumber}</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="font-bold text-lg ${item.quantity <= item.minStock ? 'text-red-500' : 'text-gray-900'}">${item.quantity}</p>
+                                <p class="text-xs text-gray-500">min: ${item.minStock}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between text-sm">
+                            <div>
+                                <span class="status-dot status-${statusColor}"></span>
+                                <span>${item.status}</span>
+                            </div>
+                            <div class="text-gray-600">${daysToExpiry}d</div>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-gray-200 flex justify-between">
+                            <span class="text-xs text-gray-500">${item.location}</span>
+                            <button onclick="adjustStock('${item.id}')" class="text-blue-500 font-semibold text-sm">Adjust</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function adjustStock(id) {
+            const item = appState.inventory.find(i => i.id === id);
+            const newQty = prompt(`Adjust ${item.name}\nCurrent: ${item.quantity}`, item.quantity);
+            if (newQty !== null && !isNaN(newQty)) {
+                await adjustStockInSheet(id, parseInt(newQty), 'User');
+            }
+        }
+        
+        // ==================== CALENDAR ====================
+        
+        function renderCalendar() {
+            const container = document.getElementById('calendarContainer');
+            const events = appState.inventory
+                .filter(item => item.expiry)
+                .map(item => {
+                    const daysToExpiry = Math.floor((new Date(item.expiry) - new Date()) / (1000 * 60 * 60 * 24));
+                    return { ...item, daysToExpiry };
+                })
+                .filter(item => item.daysToExpiry <= 90)
+                .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
+            
+            container.innerHTML = events.map(item => {
+                const color = item.daysToExpiry < 30 ? 'red' : 'orange';
+                return `
+                    <div class="p-4 bg-white rounded-xl border-l-4 border-${color}-500 shadow-sm">
+                        <p class="font-bold text-gray-900">${item.name} Expiry</p>
+                        <p class="text-sm text-gray-600 mt-1">Lot: ${item.lotNumber}</p>
+                        <p class="text-xs text-gray-500 mt-2">${item.expiry} • ${item.daysToExpiry} days</p>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // ==================== UI HELPERS ====================
+        
+        function showLoading(text) {
+            document.getElementById('loadingText').textContent = text;
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+        }
+        
+        function hideLoading() {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+        
+        function showNotification(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            const msg = document.getElementById('toastMessage');
+            
+            msg.textContent = message;
+            icon.textContent = type === 'success' ? 'check_circle' : type === 'error' ? 'error' : 'info';
+            icon.className = `material-symbols-rounded text-${type === 'success' ? 'green' : type === 'error' ? 'red' : 'blue'}-500`;
+            
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+        
+        function showNotifications() {
+            showNotification(`${appState.stats.lowStock || 0} low stock, ${appState.stats.expiringSoon || 0} expiring`, 'info');
+        }
+    </script>
+</body>
+</html>
